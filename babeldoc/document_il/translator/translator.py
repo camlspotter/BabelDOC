@@ -189,11 +189,25 @@ class OpenAITranslator(BaseTranslator):
         base_url=None,
         api_key=None,
         ignore_cache=False,
+        reasoning_effort=None,
     ):
         super().__init__(lang_in, lang_out, ignore_cache)
-        self.options = {"temperature": 0}  # 随机采样可能会打断公式标记
+        if not model or not model.strip():
+            raise ValueError("OPENAI_MODEL must not be empty")
+        reasoning_effort = reasoning_effort.strip() if reasoning_effort else None
+        if reasoning_effort and reasoning_effort not in {
+            "none", "minimal", "low", "medium", "high", "xhigh", "max"
+        }:
+            raise ValueError("Invalid OPENAI_REASONING_EFFORT")
+        # Reasoning models may reject sampling parameters such as temperature.
+        self.options = {}
+        if reasoning_effort:
+            self.options["reasoning_effort"] = reasoning_effort
+        elif not model.startswith(("o1", "o3", "o4", "gpt-5", "gpt-6")):
+            self.options["temperature"] = 0
         self.client = openai.OpenAI(base_url=base_url, api_key=api_key)
-        self.add_cache_impact_parameters("temperature", self.options["temperature"])
+        for key, value in self.options.items():
+            self.add_cache_impact_parameters(key, value)
         self.model = model
         self.add_cache_impact_parameters("model", self.model)
         self.add_cache_impact_parameters("prompt", self.prompt(""))

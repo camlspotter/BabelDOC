@@ -34,3 +34,6 @@ examples/
 /.cursor
 /xnotes
 /docs/workflow-rules.md
+/_data/
+/_log/
+/.env

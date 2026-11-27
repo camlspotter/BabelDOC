@@ -73,7 +73,8 @@ def build_config(
     translator = OpenAITranslator(
         lang_in = lang_id(lang_in),
         lang_out = lang_id(lang_out),
-        model= 'gpt-4.1-nano',
+        model= os.environ.get('OPENAI_MODEL', 'gpt-4.1-nano').strip(),
+        reasoning_effort= os.environ.get('OPENAI_REASONING_EFFORT', '').strip() or None,
         api_key= os.environ.get('OPENAI_API_KEY'),
         ignore_cache = False, # Always ignore it, since prompts may change.
     )

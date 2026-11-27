@@ -1,0 +1,34 @@
+services:
+  babeldoc:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.app
+    ports:
+      - target: 5006
+        published: "${BABELDOC_PORT:-5006}"
+        host_ip: "${BABELDOC_HOST:-127.0.0.1}"
+    env_file:
+      - .env
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY in .env}
+    volumes:
+      - ./_data/cache:/root/.cache
+      - ./_log:/app/_log
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5006/', timeout=10)"]
+      interval: 30s
+      timeout: 15s
+      start_period: 60s
+      retries: 3
+    networks:
+      - default
+      - shared
+
+networks:
+  shared:
+    external: true
+    name: ${NETWORK_NAME:?Set NETWORK_NAME in .env}

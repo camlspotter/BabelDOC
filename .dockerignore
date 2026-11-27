@@ -1,0 +1,13 @@
+**
+!docker/
+!docker/Dockerfile.app
+!pyproject.toml
+!uv.lock
+!README.md
+!babeldoc/
+!babeldoc/**
+!babeldoc_gui.py
+!usage.py
+**/.env
+**/__pycache__
+**/*.pyc
