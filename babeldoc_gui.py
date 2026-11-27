@@ -12,6 +12,7 @@ from babeldoc.docvision.doclayout import DocLayoutModel
 from babeldoc.translation_config import WatermarkOutputMode
 from babeldoc.docvision.table_detection.rapidocr import RapidOCRModel
 import os
+from tempfile import TemporaryDirectory
 
 from typing import Literal, get_args
 
@@ -67,6 +68,7 @@ def build_config(
     font : Font,
     connect_columns : DoNotOrDo,
     translate_table_text : DoNotOrDo,
+    output_dir : str,
 ) -> TranslationConfig:
     translator = OpenAITranslator(
         lang_in = lang_id(lang_in),
@@ -85,7 +87,7 @@ def build_config(
         doc_layout_model= DocLayoutModel.load_onnx(),
         force_serif= force_serif_value(font),
         watermark_output_mode= WatermarkOutputMode.Watermarked,
-        output_dir = None,
+        output_dir = output_dir,
         working_dir = None,
         connect_columns = do_not_or_do_value(connect_columns),
         table_model= RapidOCRModel() if do_not_or_do_value(translate_table_text) else None,
@@ -108,7 +110,8 @@ def build_config(
 def spec_str(lang_in : Lang, lang_out : Lang, detail : str) -> str:
     return f'{lang_in}を{detail}{lang_out}に翻訳してください。'
 
-with gr.Blocks() as demo:
+# Remove cached uploads and results older than one week, checking hourly.
+with gr.Blocks(delete_cache=(3600, 604800)) as demo:
     with gr.Row():
         with gr.Column(scale=0):
             gr.Markdown('# PDF翻訳\n[使い方](/babeldoc_doc/)')
@@ -179,43 +182,47 @@ with gr.Blocks() as demo:
         request : gr.Request,
         progress= gr.Progress(),
     ):
-        config = build_config(
-            input_file= file,
-            lang_in= lang_in,
-            lang_out= lang_out,
-            details= details,
-            font= font,
-            connect_columns = connect_columns,
-            translate_table_text = translate_table_text,
-        )
-        usage.logger.info(f'{request.client.host} {file},{lang_in},{lang_out},{details},font={font},connect_columns={connect_columns},translate_table_text={translate_table_text}')
-        progress(0.0, desc= 'Translating')
-        async for event in async_translate(config):
-            def report_progress(event):
-                if event.get('stage_total'):
-                    progress(
-                        event['overall_progress'] / 100.0, 
-                        desc= f"{event['stage']} ({event['stage_current']}/{event['stage_total']})"
-                    )
-                else:
-                    progress(event['overall_progress'] / 100.0, desc= event['stage'])
-            match event['type']:
-                case 'progress_update':
-                    report_progress(event)
-                case 'progress_start':
-                    report_progress(event)
-                case 'progress_end':
-                    report_progress(event)
-                case 'finish':
-                    progress(1.0, desc='Finished')
-                    result : TranslateResult = event['translate_result']
-                    return [
-                        str(result.mono_pdf_path), # It is Path, not str
-                        gr.Button(interactive=True),
-                        gr.Files(value=[str(result.mono_pdf_path), str(result.dual_pdf_path)], visible=True)
-                    ]
-                case _:
-                    print(event)
+        # Keep results until Gradio has copied them into its download cache.
+        with TemporaryDirectory(prefix="babeldoc-output-") as output_dir:
+            config = build_config(
+                input_file= file,
+                output_dir= output_dir,
+                lang_in= lang_in,
+                lang_out= lang_out,
+                details= details,
+                font= font,
+                connect_columns = connect_columns,
+                translate_table_text = translate_table_text,
+            )
+            usage.logger.info(f'{request.client.host} {file},{lang_in},{lang_out},{details},font={font},connect_columns={connect_columns},translate_table_text={translate_table_text}')
+            progress(0.0, desc= 'Translating')
+            async for event in async_translate(config):
+                def report_progress(event):
+                    if event.get('stage_total'):
+                        progress(
+                            event['overall_progress'] / 100.0,
+                            desc= f"{event['stage']} ({event['stage_current']}/{event['stage_total']})"
+                        )
+                    else:
+                        progress(event['overall_progress'] / 100.0, desc= event['stage'])
+                match event['type']:
+                    case 'progress_update':
+                        report_progress(event)
+                    case 'progress_start':
+                        report_progress(event)
+                    case 'progress_end':
+                        report_progress(event)
+                    case 'finish':
+                        progress(1.0, desc='Finished')
+                        result : TranslateResult = event['translate_result']
+                        yield [
+                            str(result.mono_pdf_path), # It is Path, not str
+                            gr.Button(interactive=True),
+                            gr.Files(value=[str(result.mono_pdf_path), str(result.dual_pdf_path)], visible=True)
+                        ]
+                        return
+                    case _:
+                        print(event)
     
     but.click(
         lambda:[gr.Button(interactive=False),
