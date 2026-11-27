@@ -3,6 +3,13 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.app
+    command:
+      - /app/.venv/bin/python
+      - babeldoc_gui.py
+      - --server-port
+      - "5006"
+      - --root-path
+      - "${BABELDOC_ROOT_PATH:-}"
     ports:
       - target: 5006
         published: "${BABELDOC_PORT:-5006}"

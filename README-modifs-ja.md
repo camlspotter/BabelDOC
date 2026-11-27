@@ -87,3 +87,29 @@ reasoning対応モデルを使う場合は、そのモデルが対応する値
 空欄の場合はAPIへ送信しません。モデル名とreasoning設定は翻訳キャッシュの区別にも使います。
 reasoning設定時は `temperature` を送信しません。
 変更後は `docker compose up -d --force-recreate` で反映します。
+
+### サブパスで公開
+
+リバースプロキシ経由で `/babeldoc/` に公開する場合は `.env` に設定します。
+
+```dotenv
+BABELDOC_ROOT_PATH=/babeldoc
+```
+
+`docker compose up -d --force-recreate` で反映します。
+プロキシは `/babeldoc/` を取り除いて `http://babeldoc:5006/` へ転送します。
+例えば同じ共有ネットワークのnginxでは、末尾の `/` を含めて設定します。
+
+```nginx
+location /babeldoc/ {
+    proxy_pass http://babeldoc:5006/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;
+    proxy_read_timeout 600s;
+    client_max_body_size 100m;
+}
+```
+
+サブパスを使わずホストのポートへ直接接続する場合は
+`BABELDOC_ROOT_PATH` を空欄に戻します。
